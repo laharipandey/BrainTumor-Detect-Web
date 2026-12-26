@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brain Tumor Detection — YOLOv8</title>
+  <style>
+    :root {
+      --bg: #070d16;
+      --card: rgba(17, 26, 42, 0.85);
+      --card-2: #152033;
+      --border: #263653;
+      --text: #eef4fc;
+      --muted: #8ea3c1;
+      --accent: #22d3ee;
+      --accent-dark: #06b6d4;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 85%, rgba(99, 102, 241, 0.14), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 18px 60px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 14px;
+    }
+    h1 { font-size: 1.7rem; letter-spacing: -0.02em; }
+    h1 span { color: var(--accent); }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 2px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+      background: var(--card); border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .pill.ready { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+    .pill.ready .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: pulse 2s infinite; }
+    @keyframes pulse { 50% { opacity: 0.4; } }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .note {
+      font-size: 0.83rem; color: #fde68a; background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.28); border-radius: 10px;
+      padding: 9px 14px; margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      backdrop-filter: blur(12px); border-radius: 18px; padding: 22px;
+      margin-bottom: 20px; animation: fadeUp 0.35s ease;
+    }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 14px;
+      padding: 28px 16px; text-align: center; cursor: pointer;
+      transition: all 0.2s ease; background: rgba(11, 18, 30, 0.5);
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--accent); background: rgba(34, 211, 238, 0.07);
+    }
+    .dropzone .icon { font-size: 2rem; margin-bottom: 6px; }
+    .dropzone strong { color: var(--accent); }
+    .preview-box {
+      margin-top: 14px; display: flex; flex-direction: column;
+      align-items: center; gap: 8px;
+    }
+    .preview-box img {
+      max-height: 220px; max-width: 100%; border-radius: 10px;
+      border: 1px solid var(--border); object-fit: contain;
+    }
+    .file-meta { font-size: 0.82rem; color: var(--muted); }
+    .controls {
+      margin-top: 18px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 14px;
+    }
+    .slider-wrap {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 0.88rem; color: var(--muted);
+    }
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      border: none; border-radius: 10px; padding: 10px 20px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-dark)); color: #032026; }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-ghost { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .status { margin-top: 12px; font-size: 0.88rem; color: var(--muted); min-height: 20px; }
+    .status.error { color: var(--danger); }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .stat small { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat div { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    .img-panel {
+      background: #060b12; border: 1px solid var(--border);
+      border-radius: 14px; padding: 12px; text-align: center;
+    }
+    .img-panel h3 { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; font-weight: 600; }
+    .img-panel img { max-width: 100%; max-height: 390px; border-radius: 8px; object-fit: contain; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .hidden { display: none !important; }
+    .loader {
+      display: inline-block; width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid rgba(34, 211, 238, 0.25); border-top-color: var(--accent);
+      animation: spin 0.7s linear infinite; vertical-align: -2px; margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Brain Tumor <span>Detection</span></h1>
+        <p class="subtitle">Upload a brain MRI photo to locate tumor regions using YOLOv8</p>
+      </div>
+      <div id="statusPill" class="pill"><span class="dot"></span><span>Checking model...</span></div>
+    </header>
+
+    <div class="note">
+      Educational prototype trained on a single-class brain MRI dataset — not clinically validated for medical diagnosis.
+    </div>
+
+    <div class="card">
+      <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.webp,.bmp" class="hidden" />
+      <div id="dropzone" class="dropzone">
+        <div id="dropPrompt">
+          <div class="icon">🧠</div>
+          <p><strong>Click to choose an MRI photo</strong> or drag &amp; drop here</p>
+          <p class="subtitle">JPG, PNG, WEBP, BMP · Max 10 MB</p>
+        </div>
+        <div id="previewBox" class="preview-box hidden">
+          <img id="previewImg" alt="Uploaded MRI preview" />
+          <div id="fileMeta" class="file-meta"></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label class="slider-wrap">
+          Confidence: <strong id="confLabel" style="color: var(--text);">0.25</strong>
+          <input type="range" id="confSlider" min="0.10" max="0.90" step="0.05" value="0.25" />
+        </label>
+        <div class="btn-row">
+          <button id="clearBtn" class="btn-ghost hidden" type="button">Clear</button>
+          <button id="detectBtn" class="btn-primary" type="button" disabled>Detect Tumor</button>
+        </div>
+      </div>
+      <div id="msg" class="status"></div>
+    </div>
+
+    <div id="resultCard" class="card hidden">
+      <div class="stats">
+        <div class="stat"><small>Regions Found</small><div id="statCount">0</div></div>
+        <div class="stat"><small>Top Confidence</small><div id="statConf">—</div></div>
+        <div class="stat"><small>Inference Time</small><div id="statTime">0 ms</div></div>
+      </div>
+
+      <div class="grid">
+        <div class="img-panel">
+          <h3>Original MRI</h3>
+          <img id="origImg" alt="Original brain MRI" />
+        </div>
+        <div class="img-panel">
+          <h3>YOLOv8 Detection Output</h3>
+          <img id="outImg" alt="Brain MRI with tumor bounding boxes" />
+        </div>
+      </div>
+
+      <div id="tableWrap"></div>
+
+      <div class="btn-row" style="margin-top: 16px;">
+        <button id="downloadBtn" class="btn-ghost" type="button">Download Result Image</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const dropzone = document.getElementById("dropzone");
+    const dropPrompt = document.getElementById("dropPrompt");
+    const previewBox = document.getElementById("previewBox");
+    const previewImg = document.getElementById("previewImg");
+    const fileMeta = document.getElementById("fileMeta");
+    const confSlider = document.getElementById("confSlider");
+    const confLabel = document.getElementById("confLabel");
+    const detectBtn = document.getElementById("detectBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const msg = document.getElementById("msg");
+    const statusPill = document.getElementById("statusPill");
+    const resultCard = document.getElementById("resultCard");
+    const tableWrap = document.getElementById("tableWrap");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    let selectedFile = null;
+    let previewUrl = null;
+    let lastAnnotatedUrl = null;
+
+    async function checkModel() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        const textSpan = statusPill.querySelector("span:last-child");
+        if (data.ready) {
+          statusPill.classList.add("ready");
+          textSpan.textContent = "Ready · " + data.model;
+        } else {
+          textSpan.textContent = "Missing models/best.pt";
+        }
+      } catch {
+        statusPill.querySelector("span:last-child").textContent = "Server offline";
+      }
+    }
+    checkModel();
+
+    confSlider.addEventListener("input", () => {
+      confLabel.textContent = Number(confSlider.value).toFixed(2);
+    });
+
+    function showFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(file);
+      previewImg.src = previewUrl;
+      fileMeta.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
+      dropPrompt.classList.add("hidden");
+      previewBox.classList.remove("hidden");
+      clearBtn.classList.remove("hidden");
+      detectBtn.disabled = false;
+      msg.className = "status";
+      msg.textContent = "";
+    }
+
+    function resetAll() {
+      selectedFile = null;
+      if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+      fileInput.value = "";
+      previewBox.classList.add("hidden");
+      dropPrompt.classList.remove("hidden");
+      clearBtn.classList.add("hidden");
+      resultCard.classList.add("hidden");
+      detectBtn.disabled = true;
+      msg.className = "status";
+      msg.textContent = "";
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => showFile(e.target.files[0]));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("drag");
+      showFile(e.dataTransfer.files[0]);
+    });
+    clearBtn.addEventListener("click", resetAll);
+
+    detectBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      detectBtn.disabled = true;
+      msg.className = "status";
+      msg.innerHTML = '<span class="loader"></span>Detecting tumor regions...';
+
+      try {
+        const form = new FormData();
+        form.append("file", selectedFile);
+        form.append("conf", confSlider.value);
+
+        const res = await fetch("/api/detect", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Detection failed.");
+
+        document.getElementById("statCount").textContent = data.count;
+        document.getElementById("statConf").textContent = data.count ? data.detections[0].confidence.toFixed(1) + "%" : "—";
+        document.getElementById("statTime").textContent = data.speed_ms.toFixed(1) + " ms";
+        document.getElementById("origImg").src = data.original_image;
+        document.getElementById("outImg").src = data.annotated_image;
+        lastAnnotatedUrl = data.annotated_image;
+
+        tableWrap.textContent = "";
+        if (!data.count) {
+          const p = document.createElement("p");
+          p.style.color = "var(--muted)";
+          p.textContent = "Ee confidence threshold lo regions detect avvaledu. Threshold thagginchi try cheyyi (note: this does not rule out a tumor medically).";
+          tableWrap.appendChild(p);
+        } else {
+          const table = document.createElement("table");
+          const thead = document.createElement("thead");
+          const hr = document.createElement("tr");
+          ["#", "Class", "Confidence", "Box [x1, y1, x2, y2]"].forEach((t) => {
+            const th = document.createElement("th");
+            th.textContent = t;
+            hr.appendChild(th);
+          });
+          thead.appendChild(hr);
+          table.appendChild(thead);
+
+          const tbody = document.createElement("tbody");
+          data.detections.forEach((d, i) => {
+            const tr = document.createElement("tr");
+            [String(i + 1), d.label, d.confidence.toFixed(1) + "%", "[" + d.bbox.join(", ") + "]"].forEach((val) => {
+              const td = document.createElement("td");
+              td.textContent = val;
+              tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+          });
+          table.appendChild(tbody);
+          tableWrap.appendChild(table);
+        }
+
+        resultCard.classList.remove("hidden");
+        msg.textContent = `Done for ${data.filename}.`;
+      } catch (err) {
+        msg.className = "status error";
+        msg.textContent = err.message;
+      } finally {
+        detectBtn.disabled = false;
+      }
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      if (!lastAnnotatedUrl) return;
+      const a = document.createElement("a");
+      a.href = lastAnnotatedUrl;
+      a.download = "brain_tumor_detection.jpg";
+      a.click();
+    });
+  </script>
+</body>
+</html>
